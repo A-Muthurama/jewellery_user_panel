@@ -596,21 +596,23 @@ const StoreProfile = () => {
               </h3>
               <div className="sidebar-contact-list">
                 {/* Phone & Multiple Phones */}
-                <div className="contact-item">
-                  <Phone size={16} />
-                  <div>
-                    <span className="item-label">
-                      {(store.phones && store.phones.length > 1) ? "Phone Numbers" : "Telephone"}
-                    </span>
-                    <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                      {(store.phones && store.phones.length > 0 ? store.phones : [store.phone]).map((ph, idx) => (
-                        <a key={idx} href={`tel:${ph ? ph.replace(/[^\d+]/g, "") : ""}`} className="item-val">
-                          {ph}
-                        </a>
-                      ))}
+                {(store.phone || (store.phones && store.phones.length > 0)) && (
+                  <div className="contact-item">
+                    <Phone size={16} />
+                    <div>
+                      <span className="item-label">
+                        {(store.phones && store.phones.length > 1) ? "Phone Numbers" : "Telephone"}
+                      </span>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                        {(store.phones && store.phones.length > 0 ? store.phones : [store.phone]).filter(Boolean).map((ph, idx) => (
+                          <a key={idx} href={`tel:${ph ? ph.replace(/[^\d+]/g, "") : ""}`} className="item-val">
+                            {ph}
+                          </a>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 {/* Email & Multiple Emails */}
                 {(store.email || (store.emails && store.emails.length > 0)) && (
