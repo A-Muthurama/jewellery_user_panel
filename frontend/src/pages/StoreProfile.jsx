@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, useSearchParams, Link } from "react-router-dom";
 import {
   MapPin,
   Phone,
@@ -27,7 +27,8 @@ import {
   Info,
   FileCheck,
   Send,
-  Loader2
+  Loader2,
+  Eye
 } from "lucide-react";
 import {
   fetchStoreBySlugOrId,
@@ -36,8 +37,13 @@ import {
 } from "../services/stores.service";
 import "./StoreProfile.css";
 
+const isSecVisible = (store, key) =>
+  !store?.visibleSections || store.visibleSections[key] !== false;
+
 const StoreProfile = () => {
   const { slugOrId } = useParams();
+  const [searchParams] = useSearchParams();
+  const previewToken = searchParams.get("preview") || "";
   const [store, setStore] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -82,7 +88,7 @@ const StoreProfile = () => {
       setIsLoading(true);
       setError(null);
       try {
-        const data = await fetchStoreBySlugOrId(slugOrId);
+        const data = await fetchStoreBySlugOrId(slugOrId, previewToken);
         if (isMounted) {
           if (data) {
             setStore(data);
@@ -101,7 +107,7 @@ const StoreProfile = () => {
     return () => {
       isMounted = false;
     };
-  }, [slugOrId]);
+  }, [slugOrId, previewToken]);
 
   if (isLoading) {
     return (
@@ -126,14 +132,39 @@ const StoreProfile = () => {
     );
   }
 
+  // Visibility flags configured by Admin
+  const showDesc = isSecVisible(store, "description");
+  const showCats = isSecVisible(store, "categories");
+  const showGallery = isSecVisible(store, "gallery");
+  const showStoreType = isSecVisible(store, "storeType");
+  const showAddress = isSecVisible(store, "address");
+  const showPhone = isSecVisible(store, "phone");
+  const showEmail = isSecVisible(store, "email");
+  const showWhatsapp = isSecVisible(store, "whatsapp");
+  const showWebsite = isSecVisible(store, "website");
+  const showSocialLinks = isSecVisible(store, "socialLinks");
+  const showHours = isSecVisible(store, "hours");
+  const showOffers = isSecVisible(store, "offers");
+
   // Formatting helpers
-  const cleanPhone = (store.phone || "").replace(/[^\d+]/g, "");
-  const whatsappNumber = (store.whatsapp || store.phone || "").replace(/[^\d]/g, "");
+  const cleanPhone = showPhone ? (store.phone || "").replace(/[^\d+]/g, "") : "";
+  const rawWaNumber = showWhatsapp
+    ? (store.whatsapp || (showPhone ? store.phone : "") || "")
+    : "";
+  const whatsappNumber = rawWaNumber.replace(/[^\d]/g, "");
   const whatsappUrl = whatsappNumber
     ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
         `Hi ${store.storeName}, I saw your showroom on JewellersParadise and would like to inquire about your collections.`
       )}`
     : null;
+
+  const hasPhoneContact = showPhone && Boolean(store.phone || (store.phones && store.phones.length > 0));
+  const hasEmailContact = showEmail && Boolean(store.email || (store.emails && store.emails.length > 0));
+  const hasWhatsappContact = showWhatsapp && Boolean(store.whatsapp);
+  const hasWebsiteContact = showWebsite && Boolean(store.website);
+  const hasSocialContact = showSocialLinks && Boolean(store.socialLinks && Object.values(store.socialLinks).some(Boolean));
+  const hasAnyContactCardItem =
+    hasPhoneContact || hasEmailContact || hasWhatsappContact || hasWebsiteContact || hasSocialContact;
 
   const mapsUrl =
     store.googleMapsLink ||
@@ -230,14 +261,42 @@ const StoreProfile = () => {
 
   return (
     <div className="store-profile-page">
+      {/* Draft Preview Banner (Share-only View Mode) */}
+      {(store.isPreview || (previewToken && store.status !== "PUBLISHED")) && (
+        <div
+          style={{
+            backgroundColor: "#fffbeb",
+            borderBottom: "1px solid #fde68a",
+            padding: "10px 16px",
+            color: "#92400e",
+            fontSize: "13px",
+            fontWeight: 600,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "8px",
+            textAlign: "center",
+          }}
+        >
+          <Eye size={16} style={{ color: "#d97706", flexShrink: 0 }} />
+          <span>
+            Preview Mode (Draft Listing) — View-only preview shared before publishing on JewellersParadise.
+          </span>
+        </div>
+      )}
+
       {/* Breadcrumb Bar */}
       <div className="profile-breadcrumb-bar">
         <div className="container breadcrumb-container">
           <Link to="/stores" className="breadcrumb-link">
             <ChevronLeft size={16} /> All Stores
           </Link>
-          <span className="breadcrumb-sep">/</span>
-          <span className="breadcrumb-item">{store.city}</span>
+          {showAddress && store.city && store.city !== "Online" && (
+            <>
+              <span className="breadcrumb-sep">/</span>
+              <span className="breadcrumb-item">{store.city}</span>
+            </>
+          )}
           <span className="breadcrumb-sep">/</span>
           <span className="breadcrumb-current">{store.storeName}</span>
         </div>
@@ -291,7 +350,12 @@ const StoreProfile = () => {
                     <Sparkles size={14} /> Listed Showroom
                   </span>
                 )}
-                <span className="profile-status-badge">Active Listing</span>
+                <span
+                  className="profile-status-badge"
+                  style={store.status !== "PUBLISHED" ? { backgroundColor: "#fef3c7", color: "#92400e", borderColor: "#fde68a" } : undefined}
+                >
+                  {store.status !== "PUBLISHED" ? "Draft Preview" : "Active Listing"}
+                </span>
                 {formattedUpdatedDate && (
                   <span className="profile-updated-text">
                     <Calendar size={13} /> Listing updated: {formattedUpdatedDate}
@@ -301,32 +365,45 @@ const StoreProfile = () => {
 
               <h1 className="profile-store-title">{store.storeName}</h1>
 
-              <div className="profile-locality-row">
-                {store.storeType === "ONLINE" ? (
-                  <>
-                    <Globe size={16} className="loc-pin" style={{ color: "#2563eb" }} />
-                    <span style={{ fontWeight: 600, color: "#1e3a8a" }}>
-                      Online Store
-                      {store.city && store.city !== "Online" ? ` • Based in ${store.city}, ${store.state || ""}` : ` • Pan-${store.country || "India"}`}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <MapPin size={16} className="loc-pin" />
-                    <span>
-                      {store.address ? `${store.address}, ` : ""}
-                      {store.city}, {store.state}, {store.country || "India"} {store.pincode ? `- ${store.pincode}` : ""}
-                    </span>
-                  </>
-                )}
-              </div>
+              {((store.storeType === "ONLINE" && (showStoreType || showAddress)) ||
+                (store.storeType !== "ONLINE" && showAddress)) && (
+                <div className="profile-locality-row">
+                  {store.storeType === "ONLINE" ? (
+                    <>
+                      <Globe size={16} className="loc-pin" style={{ color: "#2563eb" }} />
+                      <span style={{ fontWeight: 600, color: "#1e3a8a" }}>
+                        {showStoreType ? "Online Store" : ""}
+                        {showAddress &&
+                          (store.city && store.city !== "Online"
+                            ? `${showStoreType ? " • " : ""}Based in ${store.city}${store.state ? `, ${store.state}` : ""}`
+                            : `${showStoreType ? " • " : ""}Pan-${store.country || "India"}`)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <MapPin size={16} className="loc-pin" />
+                      <span>
+                        {[
+                          store.address,
+                          store.city,
+                          store.state,
+                          store.country || (store.address || store.city || store.state ? "India" : ""),
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                        {store.pincode ? ` - ${store.pincode}` : ""}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
 
-              {store.shortDescription && (
+              {showDesc && store.shortDescription && (
                 <p className="profile-short-desc">{store.shortDescription}</p>
               )}
 
               {/* Categories Pills */}
-              {store.categories && store.categories.length > 0 && (
+              {showCats && store.categories && store.categories.length > 0 && (
                 <div className="profile-categories-row">
                   {store.categories.map((cat, idx) => (
                     <span key={idx} className="profile-cat-pill">
@@ -364,7 +441,7 @@ const StoreProfile = () => {
                   </a>
                 )}
 
-                {(store.email || (store.emails && store.emails.length > 0)) && (
+                {showEmail && (store.email || (store.emails && store.emails.length > 0)) && (
                   <a
                     href={`mailto:${store.email || store.emails[0]}`}
                     className="profile-action-btn btn-email"
@@ -375,7 +452,7 @@ const StoreProfile = () => {
                   </a>
                 )}
 
-                {store.storeType !== "ONLINE" && (
+                {showAddress && store.storeType !== "ONLINE" && (
                   <a
                     href={mapsUrl}
                     target="_blank"
@@ -388,7 +465,7 @@ const StoreProfile = () => {
                   </a>
                 )}
 
-                {store.website && (
+                {showWebsite && store.website && (
                   <a
                     href={
                       store.website.startsWith("http")
@@ -426,7 +503,7 @@ const StoreProfile = () => {
           {/* Left Column: Details, Offers, Gallery */}
           <div className="profile-left-col">
             {/* Exclusive Offers Section */}
-            {store.offers && store.offers.length > 0 ? (
+            {showOffers && store.offers && store.offers.length > 0 ? (
               <section className="profile-section offers-section">
                 <div className="section-header">
                   <div className="section-title-wrap">
@@ -493,7 +570,7 @@ const StoreProfile = () => {
             ) : null}
 
             {/* Photo Gallery Section */}
-            {galleryImages.length > 0 && (
+            {showGallery && galleryImages.length > 0 && (
               <section className="profile-section gallery-section">
                 <div className="section-header">
                   <div className="section-title-wrap">
@@ -548,213 +625,226 @@ const StoreProfile = () => {
           {/* Right Column: Store Info Cards & Claim / Report Actions */}
           <div className="profile-right-col">
             {/* Opening Hours & Weekly Holiday Card */}
-            <div className="info-sidebar-card">
-              <h3 className="sidebar-card-title">
-                <Clock size={18} /> Hours & Schedule
-              </h3>
-              <div className="schedule-list">
-                <div className="schedule-row">
-                  <span className="schedule-label">Opening Hours</span>
-                  <span className="schedule-val">{store.openingHours || "10:00 AM - 08:30 PM"}</span>
-                </div>
-                <div className="schedule-row">
-                  <span className="schedule-label">Weekly Holiday</span>
-                  <span className="schedule-val holiday-val">
-                    {(store.weeklyHolidays && store.weeklyHolidays.length > 0)
-                      ? store.weeklyHolidays.join(", ")
-                      : (store.weeklyHoliday || "None (Open 7 Days)")}
-                  </span>
-                </div>
+            {showHours && (
+              <div className="info-sidebar-card">
+                <h3 className="sidebar-card-title">
+                  <Clock size={18} /> Hours & Schedule
+                </h3>
+                <div className="schedule-list">
+                  <div className="schedule-row">
+                    <span className="schedule-label">Opening Hours</span>
+                    <span className="schedule-val">{store.openingHours || "10:00 AM - 08:30 PM"}</span>
+                  </div>
+                  <div className="schedule-row">
+                    <span className="schedule-label">Weekly Holiday</span>
+                    <span className="schedule-val holiday-val">
+                      {(store.weeklyHolidays && store.weeklyHolidays.length > 0)
+                        ? store.weeklyHolidays.join(", ")
+                        : (store.weeklyHoliday || "None (Open 7 Days)")}
+                    </span>
+                  </div>
 
-                {/* Daywise Operating Hours Breakdown */}
-                {store.daywiseHours && typeof store.daywiseHours === "object" && (
-                  <div className="profile-daywise-wrap">
-                    <span className="profile-daywise-heading">Day-by-Day Working Hours</span>
-                    <div className="profile-daywise-grid">
-                      {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((d) => {
-                        const sched = store.daywiseHours[d];
-                        if (!sched) return null;
+                  {/* Daywise Operating Hours Breakdown */}
+                  {store.daywiseHours && typeof store.daywiseHours === "object" && (
+                    <div className="profile-daywise-wrap">
+                      <span className="profile-daywise-heading">Day-by-Day Working Hours</span>
+                      <div className="profile-daywise-grid">
+                        {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((d) => {
+                          const sched = store.daywiseHours[d];
+                          if (!sched) return null;
+                          return (
+                            <div key={d} className={`profile-day-item ${sched.is_closed ? "closed" : "open"}`}>
+                              <span className="profile-day-name">{d.slice(0, 3)}</span>
+                              <span className="profile-day-time">
+                                {sched.is_closed ? "Closed" : `${sched.open} - ${sched.close}`}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Contact & Social Links Card */}
+            {hasAnyContactCardItem && (
+              <div className="info-sidebar-card">
+                <h3 className="sidebar-card-title">
+                  <Building2 size={18} /> Store Contact Details
+                </h3>
+                <div className="sidebar-contact-list">
+                  {/* Phone & Multiple Phones */}
+                  {hasPhoneContact && (
+                    <div className="contact-item">
+                      <Phone size={16} />
+                      <div>
+                        <span className="item-label">
+                          {(store.phones && store.phones.length > 1) ? "Phone Numbers" : "Telephone"}
+                        </span>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                          {(store.phones && store.phones.length > 0 ? store.phones : [store.phone]).filter(Boolean).map((ph, idx) => (
+                            <a key={idx} href={`tel:${ph ? ph.replace(/[^\d+]/g, "") : ""}`} className="item-val">
+                              {ph}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Email & Multiple Emails */}
+                  {hasEmailContact && (
+                    <div className="contact-item">
+                      <Mail size={16} />
+                      <div>
+                        <span className="item-label">
+                          {(store.emails && store.emails.length > 1) ? "Email Addresses" : "Email"}
+                        </span>
+                        <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                          {(store.emails && store.emails.length > 0 ? store.emails : [store.email]).map((em, idx) => (
+                            <a key={idx} href={`mailto:${em}`} className="item-val">
+                              {em}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {hasWhatsappContact && (
+                    <div className="contact-item">
+                      <MessageCircle size={16} />
+                      <div>
+                        <span className="item-label">WhatsApp Enquiry</span>
+                        <a
+                          href={whatsappUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="item-val"
+                        >
+                          {store.whatsapp}
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
+                  {hasWebsiteContact && (
+                    <div className="contact-item">
+                      <Globe size={16} />
+                      <div>
+                        <span className="item-label">Official Website</span>
+                        <a
+                          href={
+                            store.website.startsWith("http")
+                              ? store.website
+                              : `https://${store.website}`
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="item-val external"
+                        >
+                          {store.website.replace(/^https?:\/\//, "")}
+                          <ExternalLink size={12} />
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Multiple Social Network Profiles */}
+                  {hasSocialContact && (
+                    <div className="social-links-row" style={{ flexWrap: "wrap", gap: "8px" }}>
+                      {Object.entries(store.socialLinks).map(([platform, url]) => {
+                        if (!url) return null;
+                        const p = platform.toLowerCase();
+                        let icon = <Globe size={18} />;
+                        let cls = "social-btn other";
+                        if (p.includes("instagram")) { icon = <Instagram size={18} />; cls = "social-btn instagram"; }
+                        else if (p.includes("facebook")) { icon = <Facebook size={18} />; cls = "social-btn facebook"; }
+                        else if (p.includes("youtube")) { icon = <Youtube size={18} />; cls = "social-btn youtube"; }
+                        else if (p.includes("twitter") || p === "x") { icon = <Twitter size={18} />; cls = "social-btn twitter"; }
+                        else if (p.includes("telegram")) { icon = <Send size={18} />; cls = "social-btn telegram"; }
                         return (
-                          <div key={d} className={`profile-day-item ${sched.is_closed ? "closed" : "open"}`}>
-                            <span className="profile-day-name">{d.slice(0, 3)}</span>
-                            <span className="profile-day-time">
-                              {sched.is_closed ? "Closed" : `${sched.open} - ${sched.close}`}
-                            </span>
-                          </div>
+                          <a
+                            key={platform}
+                            href={url.startsWith("http") ? url : `https://${url}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={cls}
+                            title={platform.replace(/_/g, ' ')}
+                          >
+                            {icon}
+                          </a>
                         );
                       })}
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
-
-            {/* Contact & Social Links Card */}
-            <div className="info-sidebar-card">
-              <h3 className="sidebar-card-title">
-                <Building2 size={18} /> Store Contact Details
-              </h3>
-              <div className="sidebar-contact-list">
-                {/* Phone & Multiple Phones */}
-                {(store.phone || (store.phones && store.phones.length > 0)) && (
-                  <div className="contact-item">
-                    <Phone size={16} />
-                    <div>
-                      <span className="item-label">
-                        {(store.phones && store.phones.length > 1) ? "Phone Numbers" : "Telephone"}
-                      </span>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                        {(store.phones && store.phones.length > 0 ? store.phones : [store.phone]).filter(Boolean).map((ph, idx) => (
-                          <a key={idx} href={`tel:${ph ? ph.replace(/[^\d+]/g, "") : ""}`} className="item-val">
-                            {ph}
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Email & Multiple Emails */}
-                {(store.email || (store.emails && store.emails.length > 0)) && (
-                  <div className="contact-item">
-                    <Mail size={16} />
-                    <div>
-                      <span className="item-label">
-                        {(store.emails && store.emails.length > 1) ? "Email Addresses" : "Email"}
-                      </span>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                        {(store.emails && store.emails.length > 0 ? store.emails : [store.email]).map((em, idx) => (
-                          <a key={idx} href={`mailto:${em}`} className="item-val">
-                            {em}
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {store.whatsapp && (
-                  <div className="contact-item">
-                    <MessageCircle size={16} />
-                    <div>
-                      <span className="item-label">WhatsApp Enquiry</span>
-                      <a
-                        href={whatsappUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="item-val"
-                      >
-                        {store.whatsapp}
-                      </a>
-                    </div>
-                  </div>
-                )}
-
-                {store.website && (
-                  <div className="contact-item">
-                    <Globe size={16} />
-                    <div>
-                      <span className="item-label">Official Website</span>
-                      <a
-                        href={
-                          store.website.startsWith("http")
-                            ? store.website
-                            : `https://${store.website}`
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="item-val external"
-                      >
-                        {store.website.replace(/^https?:\/\//, "")}
-                        <ExternalLink size={12} />
-                      </a>
-                    </div>
-                  </div>
-                )}
-
-                {/* Multiple Social Network Profiles */}
-                {store.socialLinks && Object.keys(store.socialLinks).length > 0 && (
-                  <div className="social-links-row" style={{ flexWrap: "wrap", gap: "8px" }}>
-                    {Object.entries(store.socialLinks).map(([platform, url]) => {
-                      if (!url) return null;
-                      const p = platform.toLowerCase();
-                      let icon = <Globe size={18} />;
-                      let cls = "social-btn other";
-                      if (p.includes("instagram")) { icon = <Instagram size={18} />; cls = "social-btn instagram"; }
-                      else if (p.includes("facebook")) { icon = <Facebook size={18} />; cls = "social-btn facebook"; }
-                      else if (p.includes("youtube")) { icon = <Youtube size={18} />; cls = "social-btn youtube"; }
-                      else if (p.includes("twitter") || p === "x") { icon = <Twitter size={18} />; cls = "social-btn twitter"; }
-                      else if (p.includes("telegram")) { icon = <Send size={18} />; cls = "social-btn telegram"; }
-                      return (
-                        <a
-                          key={platform}
-                          href={url.startsWith("http") ? url : `https://${url}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={cls}
-                          title={platform.replace(/_/g, ' ')}
-                        >
-                          {icon}
-                        </a>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
+            )}
 
             {/* Address & Navigation Card */}
-            <div className="info-sidebar-card">
-              <h3 className="sidebar-card-title">
+            {((store.storeType === "ONLINE" && (showStoreType || showAddress)) ||
+              (store.storeType !== "ONLINE" && showAddress)) && (
+              <div className="info-sidebar-card">
+                <h3 className="sidebar-card-title">
+                  {store.storeType === "ONLINE" ? (
+                    <>
+                      <Globe size={18} style={{ color: "#2563eb" }} /> Store Presence
+                    </>
+                  ) : (
+                    <>
+                      <MapPin size={18} /> Location & Address
+                    </>
+                  )}
+                </h3>
                 {store.storeType === "ONLINE" ? (
                   <>
-                    <Globe size={18} style={{ color: "#2563eb" }} /> Store Presence
+                    {showStoreType && (
+                      <p className="sidebar-address-text" style={{ fontWeight: 700, color: "#1e3a8a", fontSize: "14px" }}>
+                        🌐 Online Store
+                      </p>
+                    )}
+                    {showAddress && (
+                      <p className="sidebar-city-text">
+                        {store.city && store.city !== "Online" ? `${store.city}, ` : ""}{store.state && store.state !== "Online" ? `${store.state}, ` : ""}{store.country || "India"}
+                      </p>
+                    )}
+                    {showWebsite && store.website && (
+                      <a
+                        href={store.website.startsWith("http") ? store.website : `https://${store.website}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="maps-direction-button"
+                        style={{ backgroundColor: "#2563eb", color: "#ffffff" }}
+                      >
+                        <Globe size={15} />
+                        Visit Online Store
+                      </a>
+                    )}
                   </>
                 ) : (
                   <>
-                    <MapPin size={18} /> Location & Address
-                  </>
-                )}
-              </h3>
-              {store.storeType === "ONLINE" ? (
-                <>
-                  <p className="sidebar-address-text" style={{ fontWeight: 700, color: "#1e3a8a", fontSize: "14px" }}>
-                    🌐 Online Store
-                  </p>
-                  <p className="sidebar-city-text">
-                    {store.city && store.city !== "Online" ? `${store.city}, ` : ""}{store.state && store.state !== "Online" ? `${store.state}, ` : ""}{store.country || "India"}
-                  </p>
-                  {store.website && (
+                    {store.address && <p className="sidebar-address-text">{store.address}</p>}
+                    {(store.city || store.state || store.pincode) && (
+                      <p className="sidebar-city-text">
+                        {[store.city, store.state].filter(Boolean).join(", ")} {store.pincode ? `- ${store.pincode}` : ""}
+                      </p>
+                    )}
                     <a
-                      href={store.website.startsWith("http") ? store.website : `https://${store.website}`}
+                      href={mapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="maps-direction-button"
-                      style={{ backgroundColor: "#2563eb", color: "#ffffff" }}
                     >
-                      <Globe size={15} />
-                      Visit Online Store
+                      <Navigation size={15} />
+                      Open in Google Maps
                     </a>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p className="sidebar-address-text">{store.address}</p>
-                  <p className="sidebar-city-text">
-                    {store.city}, {store.state} {store.pincode ? `- ${store.pincode}` : ""}
-                  </p>
-                  <a
-                    href={mapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="maps-direction-button"
-                  >
-                    <Navigation size={15} />
-                    Open in Google Maps
-                  </a>
-                </>
-              )}
-            </div>
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Claim Listing & Report Detail Links (Required Features) */}
             <div className="store-management-actions-card">

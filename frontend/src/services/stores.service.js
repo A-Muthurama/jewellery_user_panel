@@ -41,9 +41,10 @@ export const fetchStoreFilters = async () => {
   }
 };
 
-export const fetchStoreBySlugOrId = async (slugOrId) => {
+export const fetchStoreBySlugOrId = async (slugOrId, previewToken = "") => {
   try {
-    const response = await fetch(`${STORES_URL}/${slugOrId}`);
+    const query = previewToken ? `?preview=${encodeURIComponent(previewToken)}` : "";
+    const response = await fetch(`${STORES_URL}/${slugOrId}${query}`);
     if (!response.ok) {
       throw new Error("Failed to fetch store profile");
     }

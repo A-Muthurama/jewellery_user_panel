@@ -36,6 +36,10 @@ const mapPublicStore = (row) => ({
   daywiseHours: typeof row.daywise_hours === "object" ? row.daywise_hours : null,
   status: row.status,
   isVerified: Boolean(row.is_verified),
+  visibleSections:
+    row.visible_sections && typeof row.visible_sections === "object"
+      ? row.visible_sections
+      : null,
   publishedAt: row.published_at,
   updatedAt: row.updated_at,
   createdAt: row.created_at,
@@ -144,6 +148,7 @@ export const getStores = async (req, res) => {
         s.daywise_hours,
         s.status,
         s.is_verified,
+        s.visible_sections,
         s.published_at,
         s.updated_at,
         s.created_at,
@@ -261,6 +266,7 @@ export const getStoreFilters = async (req, res) => {
 export const getStoreBySlugOrId = async (req, res) => {
   try {
     const { slugOrId } = req.params;
+    const previewToken = req.query.preview ? String(req.query.preview).trim() : "";
     const isId = !isNaN(Number(slugOrId));
 
     const storeQuery = `
@@ -292,12 +298,13 @@ export const getStoreBySlugOrId = async (req, res) => {
         s.daywise_hours,
         s.status,
         s.is_verified,
+        s.visible_sections,
+        s.preview_token,
         s.published_at,
         s.updated_at,
         s.created_at
       FROM "StoreListing" s
       WHERE ${isId ? "s.id = $1" : "s.slug = $1"}
-        AND s.status = 'PUBLISHED'
       LIMIT 1
     `;
 
@@ -310,7 +317,22 @@ export const getStoreBySlugOrId = async (req, res) => {
       });
     }
 
-    const storeData = mapPublicStore(storeResult.rows[0]);
+    const rawRow = storeResult.rows[0];
+    const isPublished = rawRow.status === "PUBLISHED";
+    const isValidPreview = Boolean(
+      previewToken &&
+      rawRow.preview_token &&
+      previewToken === rawRow.preview_token
+    );
+
+    if (!isPublished && !isValidPreview) {
+      return res.status(404).json({
+        success: false,
+        error: "Store listing not found or not currently active",
+      });
+    }
+
+    const storeData = mapPublicStore(rawRow);
 
     // Fetch Gallery items
     const galleryResult = await pool.query(
@@ -355,6 +377,7 @@ export const getStoreBySlugOrId = async (req, res) => {
       success: true,
       store: {
         ...storeData,
+        isPreview: !isPublished && isValidPreview,
         gallery,
         offers,
         disclaimer: DISCLAIMER_TEXT,
