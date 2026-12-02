@@ -154,7 +154,7 @@ const StoreProfile = () => {
   const whatsappNumber = rawWaNumber.replace(/[^\d]/g, "");
   const whatsappUrl = whatsappNumber
     ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
-        `Hi ${store.storeName}, I saw your showroom on JewellersParadise and would like to inquire about your collections.`
+        `Hi ${store.storeName}, I saw your ${store.storeType === "ONLINE" ? "online store" : "showroom"} on JewellersParadise and would like to inquire about your collections.`
       )}`
     : null;
 
@@ -344,6 +344,13 @@ const StoreProfile = () => {
                 {store.isVerified ? (
                   <span className="profile-verified-badge">
                     <ShieldCheck size={16} /> Verified Jeweller
+                  </span>
+                ) : store.storeType === "ONLINE" ? (
+                  <span
+                    className="profile-standard-badge"
+                    style={{ backgroundColor: "#eff6ff", color: "#1e40af", borderColor: "#bfdbfe" }}
+                  >
+                    <Globe size={14} /> Online Store
                   </span>
                 ) : (
                   <span className="profile-standard-badge">
